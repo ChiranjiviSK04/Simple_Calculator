@@ -10,6 +10,9 @@ pipeline {
 
     environment {
         DOCKER_REPO = 'chiranjivisk04/simple-calculator'
+
+        // Add Docker CLI to PATH on macOS
+        PATH+DOCKER = '/Users/chiranjivis/.docker/bin'
     }
 
     stages {
@@ -41,7 +44,16 @@ pipeline {
             }
         }
 
-
+        stage('Docker Verification') {
+            steps {
+                echo 'Checking Docker installation...'
+                sh '''
+                    echo "Docker executable:"
+                    which docker
+                    docker --version
+                '''
+            }
+        }
 
         stage('Docker Image Build') {
             steps {
@@ -70,19 +82,11 @@ pipeline {
                         set +x
 
                         echo "Checking Jenkins Docker credentials..."
-
                         echo "Docker Username: $DOCKER_USERNAME"
-
-                        echo "Testing Docker Hub authentication..."
 
                         echo "$DOCKER_PASSWORD" | docker login \
                             --username "$DOCKER_USERNAME" \
                             --password-stdin
-
-                        if [ $? -ne 0 ]; then
-                            echo "Docker authentication failed!"
-                            exit 1
-                        fi
 
                         echo "Docker authentication successful!"
 
@@ -110,30 +114,11 @@ pipeline {
                             --username "$DOCKER_USERNAME" \
                             --password-stdin
 
-                        if [ $? -ne 0 ]; then
-                            echo "Docker login failed!"
-                            exit 1
-                        fi
-
                         echo "Pushing build-number image..."
-
                         docker push $DOCKER_REPO:$BUILD_NUMBER
 
-                        if [ $? -ne 0 ]; then
-                            echo "Build-number image push failed!"
-                            docker logout
-                            exit 1
-                        fi
-
                         echo "Pushing latest image..."
-
                         docker push $DOCKER_REPO:latest
-
-                        if [ $? -ne 0 ]; then
-                            echo "Latest image push failed!"
-                            docker logout
-                            exit 1
-                        fi
 
                         echo "Both images pushed successfully!"
 
@@ -146,7 +131,7 @@ pipeline {
 
     post {
         success {
-            echo 'Build and SonarQube analysis completed successfully!'
+            echo 'Build, testing and Docker Hub publishing completed successfully!'
         }
 
         failure {

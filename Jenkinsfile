@@ -2,7 +2,6 @@
 pipeline {
     agent any
 
-    // Tools configured in Jenkins
     tools {
         jdk 'JDK 25'
         maven 'Maven-3.10'
@@ -10,9 +9,7 @@ pipeline {
 
     environment {
         DOCKER_REPO = 'chiranjivisk04/simple-calculator'
-
-        // Add Docker CLI to PATH on macOS
-        PATH+DOCKER = '/Users/chiranjivis/.docker/bin'
+        DOCKER_PATH = '/Users/chiranjivis/.docker/bin'
     }
 
     stages {
@@ -38,7 +35,7 @@ pipeline {
             }
             post {
                 always {
-                    echo 'Publishing Unit Test results to Jenkins Dashboard...'
+                    echo 'Publishing Unit Test results...'
                     junit '**/target/surefire-reports/*.xml'
                 }
             }
@@ -46,84 +43,87 @@ pipeline {
 
         stage('Docker Verification') {
             steps {
-                echo 'Checking Docker installation...'
-                sh '''
-                    echo "Docker executable:"
-                    which docker
-                    docker --version
-                '''
+                withEnv(["PATH+DOCKER=${env.DOCKER_PATH}"]) {
+                    echo 'Checking Docker installation...'
+                    sh 'which docker'
+                    sh 'docker --version'
+                    sh 'docker info'
+                }
             }
         }
 
         stage('Docker Image Build') {
             steps {
-                echo 'Building Docker Image...'
-                sh 'docker build -t $DOCKER_REPO:$BUILD_NUMBER .'
+                withEnv(["PATH+DOCKER=${env.DOCKER_PATH}"]) {
+                    echo 'Building Docker Image...'
+                    sh 'docker build -t $DOCKER_REPO:$BUILD_NUMBER .'
+                }
             }
         }
 
         stage('Docker Image Tag') {
             steps {
-                echo 'Tagging Docker Image...'
-                sh 'docker tag $DOCKER_REPO:$BUILD_NUMBER $DOCKER_REPO:latest'
+                withEnv(["PATH+DOCKER=${env.DOCKER_PATH}"]) {
+                    echo 'Tagging Docker Image...'
+                    sh 'docker tag $DOCKER_REPO:$BUILD_NUMBER $DOCKER_REPO:latest'
+                }
             }
         }
 
         stage('Docker Hub Credential Verification') {
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USERNAME',
-                        passwordVariable: 'DOCKER_PASSWORD'
-                    )
-                ]) {
-                    sh '''
-                        set +x
-
-                        echo "Checking Jenkins Docker credentials..."
-                        echo "Docker Username: $DOCKER_USERNAME"
-
-                        echo "$DOCKER_PASSWORD" | docker login \
-                            --username "$DOCKER_USERNAME" \
-                            --password-stdin
-
-                        echo "Docker authentication successful!"
-
-                        docker logout
-                    '''
+                withEnv(["PATH+DOCKER=${env.DOCKER_PATH}"]) {
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'dockerhub-credentials',
+                            usernameVariable: 'DOCKER_USERNAME',
+                            passwordVariable: 'DOCKER_PASSWORD'
+                        )
+                    ]) {
+                        sh '''
+                            set +x
+                            echo "Checking Docker Hub credentials..."
+                            echo "$DOCKER_PASSWORD" | docker login \
+                                --username "$DOCKER_USERNAME" \
+                                --password-stdin
+                            echo "Docker authentication successful!"
+                            docker logout
+                        '''
+                    }
                 }
             }
         }
 
         stage('Push to Docker Hub') {
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USERNAME',
-                        passwordVariable: 'DOCKER_PASSWORD'
-                    )
-                ]) {
-                    sh '''
-                        set +x
+                withEnv(["PATH+DOCKER=${env.DOCKER_PATH}"]) {
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'dockerhub-credentials',
+                            usernameVariable: 'DOCKER_USERNAME',
+                            passwordVariable: 'DOCKER_PASSWORD'
+                        )
+                    ]) {
+                        sh '''
+                            set +x
 
-                        echo "Logging in to Docker Hub..."
+                            echo "Logging in to Docker Hub..."
 
-                        echo "$DOCKER_PASSWORD" | docker login \
-                            --username "$DOCKER_USERNAME" \
-                            --password-stdin
+                            echo "$DOCKER_PASSWORD" | docker login \
+                                --username "$DOCKER_USERNAME" \
+                                --password-stdin
 
-                        echo "Pushing build-number image..."
-                        docker push $DOCKER_REPO:$BUILD_NUMBER
+                            echo "Pushing build-number image..."
+                            docker push "$DOCKER_REPO:$BUILD_NUMBER"
 
-                        echo "Pushing latest image..."
-                        docker push $DOCKER_REPO:latest
+                            echo "Pushing latest image..."
+                            docker push "$DOCKER_REPO:latest"
 
-                        echo "Both images pushed successfully!"
+                            echo "Both images pushed successfully!"
 
-                        docker logout
-                    '''
+                            docker logout
+                        '''
+                    }
                 }
             }
         }

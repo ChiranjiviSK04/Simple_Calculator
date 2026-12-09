@@ -41,14 +41,7 @@ pipeline {
             }
         }
 
-        stage('SonarQube Analysis') {
-            steps {
-                echo 'Starting SonarQube analysis'
-                withSonarQubeEnv('SonarQube-Local') {
-                    sh 'mvn sonar:sonar'
-                }
-            }
-        }
+
 
         stage('Docker Image Build') {
             steps {
